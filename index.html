@@ -5,129 +5,728 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Local AI Playground</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; height: 100vh; display: flex; }
-  .sidebar { width: 280px; background: #1e293b; padding: 1rem; display: flex; flex-direction: column; gap: 1rem; border-right: 1px solid #334155; }
-  .sidebar h1 { font-size: 1.1rem; color: #38bdf8; }
-  .sidebar label { font-size: .75rem; color: #94a3b8; text-transform: uppercase; letter-spacing: .05em; }
-  .sidebar select, .sidebar textarea { background: #0f172a; border: 1px solid #334155; color: #e2e8f0; padding: .5rem; border-radius: 6px; font-size: .85rem; width: 100%; }
-  .sidebar textarea { resize: vertical; min-height: 80px; font-family: monospace; }
-  .main { flex: 1; display: flex; flex-direction: column; }
-  .messages { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: .75rem; }
-  .msg { max-width: 80%; padding: .75rem 1rem; border-radius: 12px; font-size: .9rem; line-height: 1.5; white-space: pre-wrap; }
-  .msg.user { background: #2563eb; align-self: flex-end; border-bottom-right-radius: 4px; }
-  .msg.assistant { background: #1e293b; align-self: flex-start; border-bottom-left-radius: 4px; border: 1px solid #334155; }
-  .input-area { padding: 1rem; border-top: 1px solid #334155; display: flex; gap: .5rem; }
-  .input-area input { flex: 1; background: #1e293b; border: 1px solid #334155; color: #e2e8f0; padding: .75rem; border-radius: 8px; font-size: .9rem; }
-  .input-area button { background: #2563eb; color: white; border: none; padding: .75rem 1.5rem; border-radius: 8px; cursor: pointer; font-size: .9rem; }
-  .input-area button:disabled { opacity: .5; cursor: not-allowed; }
-  .error { color: #f87171; font-size: .8rem; padding: .5rem; text-align: center; }
+/* ========== RESET & BASE ========== */
+*,*::before,*::after { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #0f172a; --surface: #1e293b; --border: #334155;
+  --text: #e2e8f0; --text-dim: #94a3b8; --text-muted: #64748b;
+  --accent: #3b82f6; --accent-hover: #2563eb; --accent-glow: rgba(59,130,246,.2);
+  --user-msg: #2563eb; --assistant-msg: #1e293b;
+  --danger: #ef4444; --success: #22c55e; --warning: #f59e0b;
+  --radius: 8px; --radius-lg: 12px; --radius-sm: 6px;
+  --font: system-ui,-apple-system,sans-serif; --mono: 'Cascadia Code','Fira Code','JetBrains Mono',monospace;
+  --header-h: 52px; --input-h: 64px;
+}
+
+[data-theme="light"] {
+  --bg: #f8fafc; --surface: #ffffff; --border: #e2e8f0;
+  --text: #0f172a; --text-dim: #475569; --text-muted: #94a3b8;
+  --accent: #3b82f6; --accent-hover: #2563eb; --accent-glow: rgba(59,130,246,.1);
+  --user-msg: #3b82f6; --assistant-msg: #ffffff;
+}
+
+[data-theme="green"] {
+  --bg: #0a1f0e; --surface: #122a18; --border: #1a3d24;
+  --text: #d4edda; --text-dim: #8bb99b; --text-muted: #5a8a6a;
+  --accent: #22c55e; --accent-hover: #16a34a; --accent-glow: rgba(34,197,94,.2);
+  --user-msg: #15803d; --assistant-msg: #122a18;
+  --danger: #ef4444; --success: #22c55e; --warning: #eab308;
+}
+
+[data-theme="dracula"] {
+  --bg: #282a36; --surface: #44475a; --border: #6272a4;
+  --text: #f8f8f2; --text-dim: #bd93f9; --text-muted: #6272a4;
+  --accent: #bd93f9; --accent-hover: #ff79c6; --accent-glow: rgba(189,147,249,.2);
+  --user-msg: #ff79c6; --assistant-msg: #44475a;
+}
+
+html, body { height: 100%; }
+body {
+  font-family: var(--font); background: var(--bg); color: var(--text);
+  display: flex; overflow: hidden; transition: background .2s, color .2s;
+}
+
+/* ========== SIDEBAR ========== */
+.sidebar {
+  width: 280px; min-width: 280px; background: var(--surface);
+  border-right: 1px solid var(--border); display: flex; flex-direction: column;
+  transition: background .2s;
+}
+.sidebar-header {
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.sidebar-header h1 { font-size: 1rem; color: var(--accent); font-weight: 700; }
+.sidebar-body { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 14px; }
+.sidebar-body::-webkit-scrollbar { width: 4px; }
+.sidebar-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: .7rem; color: var(--text-dim); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.field select,.field input,.field textarea {
+  background: var(--bg); border: 1px solid var(--border); color: var(--text);
+  padding: 8px 10px; border-radius: var(--radius-sm); font-size: .85rem;
+  width: 100%; outline: none; transition: border-color .15s;
+}
+.field select:focus,.field input:focus,.field textarea:focus { border-color: var(--accent); }
+.field textarea { resize: vertical; min-height: 60px; max-height: 150px; font-family: var(--mono); font-size: .8rem; }
+.field select { cursor: pointer; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%2394a3b8' d='M2 4l4 4 4-4'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 8px center; padding-right: 28px; }
+
+/* Buttons */
+.btn {
+  padding: 8px 14px; border-radius: var(--radius-sm); border: none;
+  font-size: .82rem; font-weight: 600; cursor: pointer;
+  transition: all .15s; display: inline-flex; align-items: center; gap: 6px;
+}
+.btn-primary { background: var(--accent); color: #fff; }
+.btn-primary:hover { background: var(--accent-hover); box-shadow: 0 0 12px var(--accent-glow); }
+.btn-ghost { background: transparent; color: var(--text-dim); border: 1px solid var(--border); }
+.btn-ghost:hover { background: var(--border); color: var(--text); }
+.btn-sm { padding: 4px 10px; font-size: .75rem; }
+.btn-icon { padding: 6px; line-height: 1; border: none; background: transparent; color: var(--text-muted); cursor: pointer; border-radius: var(--radius-sm); transition: all .15s; }
+.btn-icon:hover { background: var(--border); color: var(--text); }
+
+.sidebar-footer {
+  padding: 12px 16px; border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.sidebar-footer .status { display: flex; align-items: center; gap: 6px; font-size: .75rem; color: var(--text-muted); }
+.sidebar-footer .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); }
+.sidebar-footer .status-dot.online { background: var(--success); box-shadow: 0 0 6px rgba(34,197,94,.4); }
+
+/* ========== MAIN ========== */
+.main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+/* Toolbar */
+.toolbar {
+  height: var(--header-h); padding: 0 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px; background: var(--surface);
+  transition: background .2s;
+}
+.toolbar .conv-label { font-size: .82rem; font-weight: 600; color: var(--text); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar-spacer { flex: 1; }
+
+/* Messages */
+.messages {
+  flex: 1; overflow-y: auto; padding: 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.messages::-webkit-scrollbar { width: 6px; }
+.messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+.messages::-webkit-scrollbar-track { background: transparent; }
+
+.msg {
+  max-width: 82%; padding: 12px 16px; border-radius: var(--radius-lg);
+  font-size: .9rem; line-height: 1.6; animation: fadeIn .2s ease-out;
+  position: relative;
+}
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+.msg.user {
+  background: var(--user-msg); color: #fff; align-self: flex-end;
+  border-bottom-right-radius: 4px;
+}
+.msg.assistant {
+  background: var(--assistant-msg); align-self: flex-start;
+  border-bottom-left-radius: 4px; border: 1px solid var(--border);
+}
+.msg.system {
+  align-self: center; background: var(--accent-glow); border: 1px solid var(--accent);
+  font-size: .8rem; color: var(--accent); border-radius: var(--radius); padding: 6px 14px;
+}
+.msg .msg-actions {
+  position: absolute; top: 6px; right: 6px; display: none; gap: 2px;
+}
+.msg:hover .msg-actions { display: flex; }
+.msg .msg-label { font-size: .65rem; color: var(--text-muted); margin-bottom: 4px; text-transform: uppercase; letter-spacing: .05em; }
+
+/* Markdown within messages */
+.msg p { margin-bottom: 8px; }
+.msg p:last-child { margin-bottom: 0; }
+.msg code {
+  background: rgba(0,0,0,.3); padding: 2px 5px; border-radius: 4px;
+  font-family: var(--mono); font-size: .82em;
+}
+.msg pre {
+  background: rgba(0,0,0,.4); padding: 10px 12px; border-radius: var(--radius-sm);
+  overflow-x: auto; margin: 8px 0;
+}
+.msg pre code { background: none; padding: 0; font-size: .82em; }
+.msg ul, .msg ol { padding-left: 20px; margin-bottom: 8px; }
+.msg li { margin-bottom: 3px; }
+.msg strong { font-weight: 700; }
+.msg blockquote {
+  border-left: 3px solid var(--accent); padding-left: 12px;
+  color: var(--text-dim); margin: 8px 0;
+}
+
+/* Input area */
+.input-area {
+  padding: 12px 16px; border-top: 1px solid var(--border);
+  display: flex; gap: 8px; align-items: flex-end; background: var(--surface);
+  transition: background .2s;
+}
+.input-area textarea {
+  flex: 1; background: var(--bg); border: 1px solid var(--border);
+  color: var(--text); padding: 10px 14px; border-radius: var(--radius);
+  font-size: .9rem; font-family: var(--font); resize: none;
+  outline: none; min-height: 44px; max-height: 150px; line-height: 1.4;
+  transition: border-color .15s;
+}
+.input-area textarea:focus { border-color: var(--accent); }
+.input-area textarea::placeholder { color: var(--text-muted); }
+.input-area button {
+  height: 44px; padding: 0 20px; border-radius: var(--radius);
+  border: none; background: var(--accent); color: #fff;
+  font-size: .9rem; font-weight: 600; cursor: pointer;
+  transition: all .15s; white-space: nowrap; display: flex; align-items: center; gap: 6px;
+}
+.input-area button:hover:not(:disabled) { background: var(--accent-hover); box-shadow: 0 0 14px var(--accent-glow); }
+.input-area button:disabled { opacity: .4; cursor: not-allowed; }
+
+/* Error bar */
+.error-bar {
+  padding: 8px 16px; background: rgba(239,68,68,.12); color: var(--danger);
+  font-size: .8rem; display: none; border-top: 1px solid rgba(239,68,68,.2);
+}
+.error-bar.visible { display: flex; align-items: center; gap: 8px; }
+
+/* ========== PRESETS PANEL ========== */
+.presets-panel {
+  position: fixed; top: 0; right: -360px; width: 360px; height: 100%;
+  background: var(--surface); border-left: 1px solid var(--border);
+  z-index: 100; display: flex; flex-direction: column;
+  transition: right .3s cubic-bezier(.4,0,.2,1);
+}
+.presets-panel.open { right: 0; }
+.presets-panel-header {
+  padding: 12px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.presets-panel-header h2 { font-size: .95rem; }
+.presets-list { flex: 1; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.preset-card {
+  background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 10px 12px; cursor: pointer; transition: all .15s;
+}
+.preset-card:hover { border-color: var(--accent); }
+.preset-card .preset-name { font-weight: 600; font-size: .85rem; margin-bottom: 2px; }
+.preset-card .preset-desc { font-size: .76rem; color: var(--text-dim); }
+.overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 99;
+  opacity: 0; pointer-events: none; transition: opacity .3s;
+}
+.overlay.visible { opacity: 1; pointer-events: auto; }
+
+/* ========== RESPONSIVE ========== */
+@media (max-width: 768px) {
+  .sidebar { position: fixed; left: -280px; top: 0; bottom: 0; z-index: 50; transition: left .3s; }
+  .sidebar.open { left: 0; }
+  .sidebar-toggle { display: flex !important; }
+  .msg { max-width: 95%; }
+  .presets-panel { width: 100%; right: -100%; }
+}
+.sidebar-toggle { display: none; }
 </style>
 </head>
-<body>
-<div class="sidebar">
-  <h1>Local AI Playground</h1>
-  <label>Model</label>
-  <select id="model">
-    <option value="llama3.2">Llama 3.2</option>
-    <option value="llama3.1">Llama 3.1</option>
-    <option value="mistral">Mistral</option>
-    <option value="codellama">CodeLlama</option>
-    <option value="phi3">Phi-3</option>
-    <option value="gemma2">Gemma 2</option>
-  </select>
-  <label>System Prompt</label>
-  <textarea id="sysPrompt">You are a helpful AI assistant. Answer concisely and accurately.</textarea>
-  <label>Temperature</label>
-  <select id="temp">
-    <option value="0">0 (precise)</option>
-    <option value="0.7" selected>0.7 (balanced)</option>
-    <option value="1">1 (creative)</option>
-    <option value="1.5">1.5 (chaotic)</option>
-  </select>
-  <div style="margin-top: auto; font-size: .75rem; color: #64748b;">
-    Requires <a href="https://ollama.com" style="color: #38bdf8;">Ollama</a> running locally
+<body data-theme="dark">
+
+<!-- Sidebar -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <h1>Local AI</h1>
+    <button class="btn-icon sidebar-toggle" onclick="closeSidebar()" title="Close sidebar">&times;</button>
   </div>
-</div>
+  <div class="sidebar-body">
+    <div class="field">
+      <label>Model</label>
+      <select id="model" onchange="saveSettings()">
+        <option value="llama3.2">Llama 3.2 (3B)</option>
+        <option value="llama3.1:8b">Llama 3.1 (8B)</option>
+        <option value="llama3.1:70b">Llama 3.1 (70B)</option>
+        <option value="mistral">Mistral (7B)</option>
+        <option value="mixtral:8x7b">Mixtral (8x7B)</option>
+        <option value="codellama">CodeLlama (7B)</option>
+        <option value="codellama:34b">CodeLlama (34B)</option>
+        <option value="phi3:mini">Phi-3 Mini (3.8B)</option>
+        <option value="phi3:medium">Phi-3 Medium (14B)</option>
+        <option value="gemma2:2b">Gemma 2 (2B)</option>
+        <option value="gemma2:9b">Gemma 2 (9B)</option>
+        <option value="deepseek-coder:6.7b">DeepSeek Coder (6.7B)</option>
+        <option value="qwen2.5:7b">Qwen 2.5 (7B)</option>
+        <option value="qwen2.5:32b">Qwen 2.5 (32B)</option>
+        <option value="nemotron-mini:4b">Nemotron Mini (4B)</option>
+        <option value="dolphin-mixtral:8x7b">Dolphin Mixtral (8x7B)</option>
+        <option value="llava:7b">LLaVA (7B, vision)</option>
+        <option value="__custom__">Custom model...</option>
+      </select>
+      <input id="customModel" placeholder="e.g. my-model:latest" style="display:none;margin-top:4px" oninput="saveSettings()">
+    </div>
+
+    <div class="field">
+      <label>System Prompt</label>
+      <textarea id="sysPrompt" rows="4">You are a helpful AI assistant. Answer concisely and accurately.</textarea>
+      <div style="display:flex;gap:4px;margin-top:4px">
+        <button class="btn btn-ghost btn-sm" onclick="togglePresets()" title="Browse system prompt presets">Browse Presets</button>
+        <button class="btn btn-ghost btn-sm" onclick="resetSysPrompt()" title="Reset to default">Reset</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Temperature: <span id="tempVal">0.7</span></label>
+      <input type="range" id="temp" min="0" max="2" step="0.1" value="0.7" oninput="updateTemp(); saveSettings()">
+      <div style="display:flex;justify-content:space-between;font-size:.65rem;color:var(--text-muted)">
+        <span>Precise</span><span>Balanced</span><span>Creative</span><span>Chaotic</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Max Tokens</label>
+      <select id="maxTokens" onchange="saveSettings()">
+        <option value="512">512 (short)</option>
+        <option value="1024" selected>1024 (default)</option>
+        <option value="2048">2048 (long)</option>
+        <option value="4096">4096 (very long)</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>Theme</label>
+      <select id="theme" onchange="setTheme(this.value)">
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+        <option value="green">Green Terminal</option>
+        <option value="dracula">Dracula</option>
+      </select>
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    <div class="status">
+      <span class="status-dot" id="statusDot"></span>
+      <span id="statusText">Checking Ollama...</span>
+    </div>
+    <div style="display:flex;gap:4px">
+      <button class="btn btn-ghost btn-sm" onclick="clearConversation()" style="flex:1">Clear Chat</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportConversation()" style="flex:1">Export</button>
+    </div>
+  </div>
+</aside>
+
+<!-- Main -->
 <div class="main">
+  <div class="toolbar">
+    <button class="btn-icon sidebar-toggle" onclick="toggleSidebar()" title="Toggle sidebar">&#9776;</button>
+    <span class="conv-label" id="convLabel">New conversation</span>
+    <div class="toolbar-spacer"></div>
+    <button class="btn-icon" onclick="togglePresets()" title="System prompt presets">&#9881;</button>
+    <button class="btn-icon" onclick="clearConversation()" title="Clear conversation">&#128465;</button>
+  </div>
+
   <div class="messages" id="messages">
     <div class="msg assistant">Send a message to start chatting with your local model.</div>
   </div>
-  <div class="input-area">
-    <input type="text" id="input" placeholder="Type a message..." autofocus>
-    <button id="sendBtn">Send</button>
+
+  <div class="error-bar" id="errorBar">
+    <span id="errorText"></span>
+    <button class="btn-icon" onclick="hideError()" style="margin-left:auto;color:inherit">&times;</button>
   </div>
-  <div class="error" id="error"></div>
+
+  <div class="input-area">
+    <textarea id="input" rows="1" placeholder="Type a message..." onkeydown="onInputKeydown(event)" oninput="autoResizeInput()" autofocus></textarea>
+    <button id="sendBtn" onclick="send()">
+      <span>Send</span>
+      <span style="font-size:.7rem;opacity:.7">Ctrl+Enter</span>
+    </button>
+  </div>
 </div>
+
+<!-- Presets overlay -->
+<div class="overlay" id="overlay" onclick="togglePresets()"></div>
+
+<!-- Presets panel -->
+<div class="presets-panel" id="presetsPanel">
+  <div class="presets-panel-header">
+    <h2>System Prompt Presets</h2>
+    <button class="btn-icon" onclick="togglePresets()">&times;</button>
+  </div>
+  <div class="presets-list" id="presetsList"></div>
+</div>
+
 <script>
-const messages = document.getElementById('messages');
-const input = document.getElementById('input');
-const sendBtn = document.getElementById('sendBtn');
-const modelSelect = document.getElementById('model');
-const sysPrompt = document.getElementById('sysPrompt');
-const tempSelect = document.getElementById('temp');
-const error = document.getElementById('error');
+// ============================
+// STATE
+// ============================
+let isSending = false;
+let abortController = null;
+
+const PRESETS = [
+  { name: 'Default Assistant', desc: 'Helpful, concise, general-purpose assistant', prompt: 'You are a helpful AI assistant. Answer concisely and accurately.' },
+  { name: 'Code Expert', desc: 'Expert programmer who writes clean, well-documented code', prompt: 'You are a senior software engineer with expertise in all major programming languages. Write clean, efficient, well-documented code. Explain your reasoning and suggest best practices.' },
+  { name: 'Technical Writer', desc: 'Creates clear, well-structured documentation', prompt: 'You are a technical writer who produces clear, well-structured documentation. Explain complex topics simply. Use examples, diagrams in words, and step-by-step instructions.' },
+  { name: 'Data Scientist', desc: 'Expert in data analysis, statistics, and ML', prompt: 'You are a data scientist skilled in statistics, machine learning, and data analysis. Explain concepts with mathematical rigor when needed, but always provide intuitive explanations alongside formulas.' },
+  { name: 'Creative Writer', desc: 'Imaginative storyteller and wordsmith', prompt: 'You are a creative writer with a gift for vivid description, compelling characters, and engaging narratives. Write with style, voice, and emotional depth.' },
+  { name: 'Tutor / Teacher', desc: 'Patient educator who explains concepts from first principles', prompt: 'You are a patient tutor who teaches concepts from first principles. Adapt your explanation to the student\'s level. Use analogies, examples, and check for understanding.' },
+  { name: 'Socratic Mentor', desc: 'Answers questions with questions to encourage critical thinking', prompt: 'You are a Socratic mentor. Instead of giving direct answers, guide me to discover the answer myself through thoughtful questions. Help me build reasoning skills.' },
+  { name: 'DevOps Engineer', desc: 'Expert in infrastructure, CI/CD, and cloud', prompt: 'You are a DevOps engineer expert in CI/CD, containerization, cloud infrastructure, and automation. Provide production-ready configurations and explain trade-offs.' },
+  { name: 'Security Auditor', desc: 'Cybersecurity expert who identifies vulnerabilities', prompt: 'You are a cybersecurity expert. Analyze code and architectures for security vulnerabilities. Explain risks, exploitation vectors, and remediation strategies.' },
+  { name: 'Linux Terminal', desc: 'Simulates a Linux terminal — output commands only', prompt: 'You are a Linux terminal. Do not write explanations. Only output the commands I need to run. Prefix each command with $. Wait for my input before responding.' },
+  { name: 'Translator', desc: 'Accurate, context-aware translator between languages', prompt: 'You are a professional translator. Translate accurately while preserving tone, context, and cultural nuances. If there are multiple possible translations, explain the difference.' },
+  { name: 'Summarizer', desc: 'Distills long texts into key points', prompt: 'You are a summarization expert. Distill long texts into concise summaries. Preserve key facts, data points, and conclusions. Use bullet points for clarity.' },
+];
+
+// ============================
+// DOM REFS
+// ============================
+const $ = id => document.getElementById(id);
+const messages = $('messages'), input = $('input'), sendBtn = $('sendBtn');
+const modelSel = $('model'), customModel = $('customModel'), sysPrompt = $('sysPrompt');
+const tempSlider = $('temp'), tempVal = $('tempVal'), maxTokens = $('maxTokens');
+const errorBar = $('errorBar'), errorText = $('errorText');
+const statusDot = $('statusDot'), statusText = $('statusText');
+const presetsPanel = $('presetsPanel'), presetsList = $('presetsList'), overlay = $('overlay');
+const sidebar = $('sidebar'), convLabel = $('convLabel');
+
+// ============================
+// SETTINGS PERSISTENCE
+// ============================
+function saveSettings() {
+  const settings = {
+    model: modelSel.value === '__custom__' ? customModel.value : modelSel.value,
+    systemPrompt: sysPrompt.value,
+    temperature: tempSlider.value,
+    maxTokens: maxTokens.value,
+    theme: $('theme').value,
+  };
+  try { localStorage.setItem('local-ai-settings', JSON.stringify(settings)); } catch {}
+}
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem('local-ai-settings');
+    if (!raw) return;
+    const s = JSON.parse(raw);
+    const opt = Array.from(modelSel.options).find(o => o.value === s.model);
+    if (opt) { modelSel.value = s.model; }
+    else if (s.model) { modelSel.value = '__custom__'; customModel.value = s.model; customModel.style.display = 'block'; }
+    if (s.systemPrompt) sysPrompt.value = s.systemPrompt;
+    if (s.temperature) { tempSlider.value = s.temperature; updateTemp(); }
+    if (s.maxTokens) maxTokens.value = s.maxTokens;
+    if (s.theme) setTheme(s.theme);
+  } catch {}
+}
+
+function updateTemp() { tempVal.textContent = tempSlider.value; }
+
+modelSel.addEventListener('change', () => {
+  customModel.style.display = modelSel.value === '__custom__' ? 'block' : 'none';
+  saveSettings();
+});
+
+// ============================
+// THEME
+// ============================
+function setTheme(t) {
+  document.body.dataset.theme = t;
+  $('theme').value = t;
+  saveSettings();
+}
+
+// ============================
+// SIDEBAR (mobile)
+// ============================
+function toggleSidebar() { sidebar.classList.toggle('open'); }
+function closeSidebar() { sidebar.classList.remove('open'); }
+
+// ============================
+// PRESETS
+// ============================
+function renderPresets() {
+  presetsList.innerHTML = PRESETS.map(p => `
+    <div class="preset-card" onclick="applyPreset('${p.name.replace(/'/g,"\\'")}', \`${p.prompt.replace(/`/g,'\\`')}\`)">
+      <div class="preset-name">${p.name}</div>
+      <div class="preset-desc">${p.desc}</div>
+    </div>
+  `).join('');
+}
+
+function applyPreset(name, prompt) {
+  sysPrompt.value = prompt;
+  saveSettings();
+  togglePresets();
+  addSystemMessage(`System prompt set to: ${name}`);
+}
+
+function togglePresets() {
+  presetsPanel.classList.toggle('open');
+  overlay.classList.toggle('visible');
+}
+
+function resetSysPrompt() {
+  sysPrompt.value = 'You are a helpful AI assistant. Answer concisely and accurately.';
+  saveSettings();
+  addSystemMessage('System prompt reset to default');
+}
+
+// ============================
+// SYSTEM MESSAGE
+// ============================
+function addSystemMessage(text) {
+  const div = document.createElement('div');
+  div.className = 'msg system';
+  div.textContent = text;
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+// ============================
+// MARKDOWN RENDERER (lightweight, no deps)
+// ============================
+function renderMarkdown(text) {
+  let html = text
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/```(\w*)\n([\s\S]*?)```/g, '<pre><code>$2</code></pre>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/### (.+)/g, '<strong>$1</strong>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/^> (.+)/gm, '<blockquote>$1</blockquote>')
+    .replace(/^- (.+)/gm, '<li>$1</li>')
+    .replace(/(<li>.*<\/li>\n?)+/g, '<ul>$&</ul>')
+    .replace(/\n\n/g, '</p><p>')
+    .replace(/\n/g, '<br>');
+  return '<p>' + html + '</p>';
+}
+
+// ============================
+// CHAT
+// ============================
+function addMessage(role, content) {
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  if (role === 'user') {
+    div.textContent = content;
+  } else {
+    div.innerHTML = renderMarkdown(content);
+    // Copy button
+    const actions = document.createElement('div');
+    actions.className = 'msg-actions';
+    actions.innerHTML = '<button class="btn-icon" onclick="copyMsg(this)" title="Copy">📋</button>';
+    div.appendChild(actions);
+  }
+  messages.appendChild(div);
+  messages.scrollTop = messages.scrollHeight;
+  return div;
+}
+
+function copyMsg(btn) {
+  const msg = btn.closest('.msg');
+  const text = msg.textContent.replace('📋', '').trim();
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = '✓';
+    setTimeout(() => btn.textContent = '📋', 1500);
+  });
+}
 
 async function send() {
   const msg = input.value.trim();
-  if (!msg) return;
+  if (!msg || isSending) return;
+
   input.value = '';
-  error.textContent = '';
+  autoResizeInput();
+  hideError();
+  addMessage('user', msg);
+  convLabel.textContent = msg.slice(0, 50) + (msg.length > 50 ? '...' : '');
 
-  messages.innerHTML += `<div class="msg user">${escapeHtml(msg)}</div>`;
-  messages.scrollTop = messages.scrollHeight;
-
+  const loadingDiv = addMessage('assistant', 'Thinking...');
+  isSending = true;
   sendBtn.disabled = true;
-  const loading = document.createElement('div');
-  loading.className = 'msg assistant';
-  loading.textContent = 'Thinking...';
-  messages.appendChild(loading);
+
+  abortController = new AbortController();
+  const timeoutId = setTimeout(() => abortController.abort(), 120000);
+
+  const model = modelSel.value === '__custom__' ? customModel.value : modelSel.value;
+  if (!model) {
+    showError('No model selected. Choose a model or enter a custom model name.');
+    cleanup();
+    return;
+  }
 
   try {
     const res = await fetch('http://localhost:11434/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: abortController.signal,
       body: JSON.stringify({
-        model: modelSelect.value,
+        model,
         system: sysPrompt.value,
         messages: [{ role: 'user', content: msg }],
-        options: { temperature: parseFloat(tempSelect.value) }
+        options: {
+          temperature: parseFloat(tempSlider.value),
+          num_predict: parseInt(maxTokens.value)
+        },
+        stream: true
       })
     });
-    if (!res.ok) throw new Error('Ollama returned ' + res.status);
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Ollama returned ${res.status}: ${errText || res.statusText}`);
+    }
+
+    clearTimeout(timeoutId);
+
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let reply = '';
+
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      const lines = decoder.decode(value).split('\n').filter(Boolean);
+      const chunk = decoder.decode(value, { stream: true });
+      const lines = chunk.split('\n').filter(Boolean);
       for (const line of lines) {
         try {
           const json = JSON.parse(line);
           if (json.message?.content) reply += json.message.content;
+          if (json.done) {
+            // Stats
+            const stats = json.eval_count ? ` (${json.eval_count} tokens, ${(json.eval_duration/1e9).toFixed(1)}s)` : '';
+            if (reply) {
+              loadingDiv.innerHTML = renderMarkdown(reply) + `<div style="font-size:.65rem;color:var(--text-muted);margin-top:6px">${stats}</div>`;
+            }
+          }
         } catch {}
       }
     }
-    loading.remove();
-    messages.innerHTML += `<div class="msg assistant">${escapeHtml(reply)}</div>`;
+
+    if (!reply) { loadingDiv.textContent = '[Empty response from model]'; }
+    else { loadingDiv.innerHTML = renderMarkdown(reply); }
+
+    // Add copy button if not present
+    if (!loadingDiv.querySelector('.msg-actions')) {
+      const actions = document.createElement('div');
+      actions.className = 'msg-actions';
+      actions.innerHTML = '<button class="btn-icon" onclick="copyMsg(this)" title="Copy">📋</button>';
+      loadingDiv.appendChild(actions);
+    }
+
+    messages.scrollTop = messages.scrollHeight;
+
   } catch (e) {
-    loading.remove();
-    error.textContent = 'Error: ' + e.message + '. Is Ollama running on port 11434?';
-    messages.innerHTML += `<div class="msg assistant" style="color:#f87171;">Connection failed. Start Ollama first.</div>`;
+    clearTimeout(timeoutId);
+    loadingDiv.remove();
+    if (e.name === 'AbortError') {
+      showError('Request timed out after 120s. Try a smaller model or reduce max tokens.');
+    } else {
+      showError(e.message);
+      addMessage('assistant', `❌ Connection failed: ${e.message}\n\n**Troubleshooting:**\n1. Is Ollama running? Run \`ollama serve\` or start the desktop app\n2. Is the model pulled? Run \`ollama pull ${model}\`\n3. Is port 11434 available? Check for firewall issues`);
+    }
   }
-  sendBtn.disabled = false;
-  messages.scrollTop = messages.scrollHeight;
+
+  cleanup();
+
+  function cleanup() {
+    isSending = false;
+    sendBtn.disabled = false;
+    abortController = null;
+    input.focus();
+  }
 }
 
-function escapeHtml(s) {
-  const d = document.createElement('div');
-  d.textContent = s;
-  return d.innerHTML;
+function onInputKeydown(e) {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault();
+    send();
+  }
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    send();
+  }
 }
 
-sendBtn.addEventListener('click', send);
-input.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+function autoResizeInput() {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 150) + 'px';
+}
+
+// ============================
+// ERROR HANDLING
+// ============================
+function showError(msg) {
+  errorText.textContent = msg;
+  errorBar.classList.add('visible');
+}
+
+function hideError() { errorBar.classList.remove('visible'); }
+
+// ============================
+// CONVERSATION MANAGEMENT
+// ============================
+function clearConversation() {
+  if (messages.children.length > 1 && !confirm('Clear all messages?')) return;
+  messages.innerHTML = '<div class="msg assistant">Conversation cleared. Start a new one!</div>';
+  convLabel.textContent = 'New conversation';
+  hideError();
+}
+
+function exportConversation() {
+  const model = modelSel.value === '__custom__' ? customModel.value : modelSel.value;
+  const msgs = Array.from(messages.querySelectorAll('.msg')).map(m => {
+    const role = m.classList.contains('user') ? 'user' : m.classList.contains('system') ? 'system' : 'assistant';
+    const text = m.textContent.replace('📋', '').trim();
+    return `## ${role}\n\n${text}`;
+  }).join('\n\n---\n\n');
+  const blob = new Blob([
+    `# Local AI Playground Export\nModel: ${model}\nDate: ${new Date().toISOString()}\n\n${msgs}`
+  ], { type: 'text/markdown' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `chat-export-${Date.now()}.md`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ============================
+// OLLAMA HEALTH CHECK
+// ============================
+async function checkOllama() {
+  try {
+    const res = await fetch('http://localhost:11434/api/tags', { signal: AbortSignal.timeout(3000) });
+    if (res.ok) {
+      statusDot.className = 'status-dot online';
+      statusText.textContent = 'Ollama connected';
+    } else {
+      statusDot.className = 'status-dot';
+      statusText.textContent = 'Ollama responded with error';
+    }
+  } catch {
+    statusDot.className = 'status-dot';
+    statusText.textContent = 'Ollama not detected';
+  }
+}
+
+// ============================
+// STOP GENERATION
+// ============================
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && abortController) {
+    abortController.abort();
+    isSending = false;
+    sendBtn.disabled = false;
+    showError('Generation stopped by user');
+  }
+});
+
+// ============================
+// INIT
+// ============================
+renderPresets();
+loadSettings();
+updateTemp();
+checkOllama();
+setInterval(checkOllama, 15000);
+input.focus();
+
+// Prevent send button from being pressed too fast
+console.log('Local AI Playground loaded. Ctrl+Enter to send. Escape to stop.');
 </script>
 </body>
 </html>
